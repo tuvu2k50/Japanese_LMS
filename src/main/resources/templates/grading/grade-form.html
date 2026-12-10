@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="vi"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout/InstructorLayout}">
+<head>
+    <title th:text="${'Chấm điểm: ' + submission.student.fullName + ' — Japanese LMS'}">Chấm điểm bài làm</title>
+
+    <th:block layout:fragment="head">
+        <!-- Class kiểu Bootstrap được thu gọn & giới hạn trong .bs-compat (không đè lên layout) -->
+        <link rel="stylesheet" th:href="@{/css/bs-compat.css}">
+        <script th:src="@{/js/bs-compat.js}" defer></script>
+        <script src="https://cdn.jsdelivr.net/npm/lucide@0.577.0/dist/umd/lucide.min.js"></script>
+    </th:block>
+</head>
+<body>
+
+<div layout:fragment="content" class="bs-compat">
+
+    <div class="container-fluid px-md-5 py-4" style="max-width: 1200px;">
+        
+        <!-- Breadcrumb & Top Bar -->
+        <nav aria-label="breadcrumb" class="mb-3">
+            <ol class="breadcrumb small">
+                <li class="breadcrumb-item">
+                    <a th:href="@{/instructor/grading}" class="text-decoration-none text-muted">Danh sách chấm bài</a>
+                </li>
+                <li class="breadcrumb-item">
+                    <span class="text-muted" th:text="${submission.assignment.title}">Bài tập</span>
+                </li>
+                <li class="breadcrumb-item active fw-bold text-teal" aria-current="page">Chấm điểm bài làm</li>
+            </ol>
+        </nav>
+
+        <!-- Thanh chuyển nhanh giữa các học viên (Pagination switcher) -->
+        <div class="nav-switch-card mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3 shadow-sm">
+            <div class="d-flex align-items-center gap-2">
+                <a th:if="${prevId != null}" th:href="@{/instructor/grading/{id}(id=${prevId})}" 
+                   class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold"
+                   th:title="${'Chuyển về bài nộp của ' + prevStudentName}">
+                    <i data-lucide="chevron-left" style="width: 16px; height: 16px; vertical-align: middle;"></i>
+                    Bài trước (<span th:text="${prevStudentName}"></span>)
+                </a>
+                <span th:unless="${prevId != null}" class="badge bg-light text-muted border px-3 py-2 rounded-pill">
+                    <i data-lucide="minus" style="width: 14px; height: 14px; vertical-align: middle;"></i> Đầu danh sách
+                </span>
+            </div>
+
+            <!-- Selector danh sách học viên -->
+            <div class="d-flex align-items-center gap-2">
+                <span class="small text-muted fw-bold d-none d-md-inline">Học viên:</span>
+                <select class="form-select form-select-sm fw-bold border-teal" style="min-width: 260px;" 
+                        onchange="if(this.value) window.location.href='/instructor/grading/' + this.value">
+                    <option th:each="s, iter : ${allSubmissions}" 
+                            th:value="${s.submissionId}" 
+                            th:text="${(iter.count) + '. ' + s.student.fullName + (s.grade != null ? ' — [' + s.grade + '/10 điểm]' : ' — [Chờ chấm]')}"
+                            th:selected="${s.submissionId == submission.submissionId}">
+                    </option>
+                </select>
+                <span class="badge bg-secondary-subtle text-secondary border px-3 py-2 rounded-pill small">
+                    <strong th:text="${currentIndex + 1}">1</strong> / <span th:text="${totalSubmissions}">1</span>
+                </span>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <a th:if="${nextId != null}" th:href="@{/instructor/grading/{id}(id=${nextId})}" 
+                   class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold"
+                   th:title="${'Chuyển sang bài nộp của ' + nextStudentName}">
+                    Bài tiếp theo (<span th:text="${nextStudentName}"></span>)
+                    <i data-lucide="chevron-right" style="width: 16px; height: 16px; vertical-align: middle;"></i>
+                </a>
+                <span th:unless="${nextId != null}" class="badge bg-light text-muted border px-3 py-2 rounded-pill">
+                    Cuối danh sách <i data-lucide="check" style="width: 14px; height: 14px; vertical-align: middle;"></i>
+                </span>
+            </div>
+        </div>
+
+        <!-- Flash messages -->
+        <div th:if="${successMessage}" class="alert alert-success alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i data-lucide="check-circle" class="text-success"></i>
+                <span th:text="${successMessage}">Thành công</span>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+        <div th:if="${errorMessage}" class="alert alert-danger alert-dismissible fade show rounded-3 shadow-sm mb-4" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i data-lucide="alert-circle" class="text-danger"></i>
+                <span th:text="${errorMessage}">Đã xảy ra lỗi</span>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+
+        <div class="row g-4">
+            <!-- CỘT TRÁI: THÔNG TIN BÀI LÀM CỦA HỌC VIÊN (7 CỘT) -->
+            <div class="col-lg-7">
+                <div class="card card-custom p-4 mb-4">
+                    <!-- Header học viên -->
+                    <div class="d-flex align-items-center justify-content-between gap-3 pb-3 border-bottom mb-3">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="avatar-circle" th:text="${#strings.substring(submission.student.fullName, 0, 1)}">A</div>
+                            <div>
+                                <h1 class="h5 fw-bold mb-0 text-dark" th:text="${submission.student.fullName}">Trần Thị Bình</h1>
+                                <div class="text-muted small" th:text="${submission.student.email}">binh.student@lms.com</div>
+                            </div>
+                        </div>
+                        <div class="text-end">
+                            <span th:if="${submission.grade != null}" class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-bold">
+                                <i data-lucide="check" style="width: 14px; height: 14px; vertical-align: middle;"></i>
+                                Đã chấm (<span th:text="${submission.grade + ' / 10'}">9.0/10</span>)
+                            </span>
+                            <span th:unless="${submission.grade != null}" class="badge bg-warning-subtle text-warning border border-warning-subtle px-3 py-2 rounded-pill fw-bold">
+                                <i data-lucide="clock" style="width: 14px; height: 14px; vertical-align: middle;"></i> Chờ chấm điểm
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Thông tin đề bài & Thời gian nộp -->
+                    <div class="bg-light rounded-3 p-3 mb-4 border small">
+                        <div class="row g-2">
+                            <div class="col-sm-6">
+                                <span class="text-muted">Bài tập:</span>
+                                <strong class="d-block text-dark" th:text="${submission.assignment.title}">Luyện viết 20 chữ Kanji</strong>
+                            </div>
+                            <div class="col-sm-6">
+                                <span class="text-muted">Thời gian học viên nộp bài:</span>
+                                <strong class="d-block text-dark" th:text="${#temporals.format(submission.submittedAt, 'HH:mm:ss - dd/MM/yyyy')}">22:02:00 - 31/10/2026</strong>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 1. Nội dung bài làm dạng Text -->
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label fw-bold mb-0 text-dark">
+                                <i data-lucide="file-text" style="width: 16px; height: 16px; color: var(--accent); vertical-align: middle;"></i>
+                                Nội dung câu trả lời (Bài làm văn bản):
+                            </label>
+                            <button th:if="${submission.responseText != null && !submission.responseText.isBlank()}"
+                                    type="button" class="btn btn-link btn-sm text-decoration-none p-0 text-muted"
+                                    onclick="navigator.clipboard.writeText(document.getElementById('textResponseBox').innerText); alert('Đã sao chép nội dung bài làm!');">
+                                <i data-lucide="copy" style="width: 14px; height: 14px; vertical-align: middle;"></i> Sao chép text
+                            </button>
+                        </div>
+
+                        <div th:if="${submission.responseText != null && !submission.responseText.isBlank()}" 
+                             id="textResponseBox"
+                             class="p-3 bg-white rounded-3 border" 
+                             style="white-space: pre-wrap; font-size: 0.95rem; line-height: 1.7; min-height: 180px; max-height: 420px; overflow-y: auto;" 
+                             th:text="${submission.responseText}">
+                            Nội dung bài làm của học sinh
+                        </div>
+                        <div th:unless="${submission.responseText != null && !submission.responseText.isBlank()}" class="p-3 bg-light rounded-3 border text-muted small fst-italic">
+                            Học viên không gửi câu trả lời dạng văn bản.
+                        </div>
+                    </div>
+
+                    <!-- 2. Tệp đính kèm bài làm nếu có -->
+                    <div>
+                        <label class="form-label fw-bold text-dark mb-2">
+                            <i data-lucide="paperclip" style="width: 16px; height: 16px; color: var(--accent); vertical-align: middle;"></i>
+                            Tệp bài làm đính kèm:
+                        </label>
+
+                        <div th:if="${submission.originalFileName != null}" class="p-3 bg-light rounded-3 border d-flex align-items-center justify-content-between gap-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="p-2 bg-white rounded-3 border text-primary">
+                                    <i data-lucide="file" style="width: 24px; height: 24px;"></i>
+                                </div>
+                                <div>
+                                    <strong class="d-block text-dark text-break" th:text="${submission.originalFileName}">bai_lam.docx</strong>
+                                    <span class="badge bg-secondary-subtle text-secondary small" th:text="${submission.fileType != null ? submission.fileType : 'FILE'}">DOCX</span>
+                                </div>
+                            </div>
+                            <a th:href="@{/instructor/submissions/{id}/download(id=${submission.submissionId})}" 
+                               class="btn btn-outline-primary btn-sm rounded-pill px-4 fw-bold">
+                                <i data-lucide="download" style="width: 16px; height: 16px; vertical-align: middle;"></i> Tải xuống
+                            </a>
+                        </div>
+
+                        <div th:unless="${submission.originalFileName != null}" class="p-3 bg-light rounded-3 border text-muted small fst-italic">
+                            Học viên không đính kèm tệp nào.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CỘT PHẢI: BẢNG ĐIỀU KHIỂN CHẤM ĐIỂM & NHẬN XÉT (5 CỘT) -->
+            <div class="col-lg-5">
+                <div class="card card-custom p-4 sticky-top" style="top: 90px;">
+                    <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+                        <i data-lucide="check-square" style="width: 22px; height: 22px; color: var(--accent);"></i>
+                        <h2 class="h5 fw-bold mb-0 text-dark">Bảng chấm điểm &amp; Đánh giá</h2>
+                    </div>
+
+                    <form th:action="@{/instructor/grading/{id}(id=${submission.submissionId})}" th:object="${gradeForm}" method="post" id="gradeForm">
+
+                        <!-- 1. Ô nhập điểm -->
+                        <div class="mb-4">
+                            <label for="gradeInput" class="form-label fw-bold text-dark d-flex justify-content-between">
+                                <span>Điểm số (Thang điểm 10) <span class="text-danger">*</span></span>
+                                <span class="text-muted small fw-normal">Từ 0.0 đến 10.0</span>
+                            </label>
+                            
+                            <div class="input-group input-group-lg mb-2">
+                                <input type="number" 
+                                       step="0.1" 
+                                       min="0.0" 
+                                       max="10.0" 
+                                       id="gradeInput" 
+                                       data-msg-min="Điểm tối thiểu là 0."
+                                       data-msg-max="Điểm tối đa là 10."
+                                       data-msg-step="Chỉ nhập tối đa 1 chữ số thập phân."
+                                       data-msg-type="Vui lòng nhập điểm hợp lệ."
+                                       th:field="*{grade}"
+                                       class="form-control fw-bold text-center text-success fs-4" 
+                                       placeholder="9.0" 
+                                       required>
+                                <span class="input-group-text fw-bold bg-light text-muted">/ 10</span>
+                            </div>
+                            <div class="field-error" th:if="${#fields.hasErrors('grade')}" th:errors="*{grade}"></div>
+
+                            <!-- Nút chọn điểm nhanh (Quick score pills) -->
+                            <div class="d-flex flex-wrap gap-1 mt-2">
+                                <span class="small text-muted align-self-center me-1">Chọn nhanh:</span>
+                                <button type="button" class="quick-score-btn" onclick="setScore(5.0)">5.0</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(6.0)">6.0</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(7.0)">7.0</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(8.0)">8.0</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(8.5)">8.5</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(9.0)">9.0</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(9.5)">9.5</button>
+                                <button type="button" class="quick-score-btn" onclick="setScore(10.0)">10.0</button>
+                            </div>
+                        </div>
+
+                        <!-- 2. Ô nhập nhận xét & lời phê -->
+                        <div class="mb-4">
+                            <label for="feedbackInput" class="form-label fw-bold text-dark">
+                                Lời phê / Nhận xét của Giảng viên:
+                            </label>
+                            
+                            <!-- Gợi ý nhận xét mẫu -->
+                            <div class="mb-2">
+                                <span class="quick-feedback-tag" onclick="appendFeedback('Bài làm rất tốt, chữ viết rõ ràng và đúng ngữ pháp!')">👍 Rất tốt, đúng ngữ pháp</span>
+                                <span class="quick-feedback-tag" onclick="appendFeedback('Cần chú ý nét viết chữ Kanji và thứ tự các nét.')">✍️ Chú ý nét Kanji</span>
+                                <span class="quick-feedback-tag" onclick="appendFeedback('Nộp bài đúng hạn, tinh thần học tập rất tốt, phát huy nhé!')">⭐ Đúng hạn, phát huy</span>
+                                <span class="quick-feedback-tag" onclick="appendFeedback('Có một số câu ngữ pháp chưa chính xác, hãy xem lại ví dụ trong sách.')">⚠️ Cần xem lại ví dụ</span>
+                            </div>
+
+                            <textarea id="feedbackInput" 
+                                      th:field="*{feedback}"
+                                      maxlength="2000"
+                                      rows="5" 
+                                      class="form-control" 
+                                      placeholder="Nhập lời nhận xét, góp ý chi tiết cho học viên..."
+                                      ></textarea>
+                            <div class="field-error" th:if="${#fields.hasErrors('feedback')}" th:errors="*{feedback}"></div>
+                        </div>
+
+                        <!-- 3. Nút bấm thao tác -->
+                        <div class="d-grid gap-2 pt-2 border-top">
+                            <button type="submit" class="btn btn-teal py-3 fs-6">
+                                <i data-lucide="check" style="width: 18px; height: 18px; vertical-align: middle;"></i>
+                                Lưu điểm &amp; phản hồi
+                            </button>
+
+                            <a th:href="@{/instructor/grading}"
+                               class="btn btn-link text-decoration-none text-muted small mt-1">
+                                &larr; Quay lại danh sách chấm bài
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        if (window.lucide) {
+            lucide.createIcons();
+        }
+
+        function setScore(score) {
+            const input = document.getElementById('gradeInput');
+            input.value = score.toFixed(1);
+            input.focus();
+        }
+
+        function appendFeedback(text) {
+            const textarea = document.getElementById('feedbackInput');
+            if (textarea.value.trim().length === 0) {
+                textarea.value = text;
+            } else {
+                textarea.value = textarea.value.trim() + " " + text;
+            }
+            textarea.focus();
+        }
+    
+    </script>
+
+</div>
+
+</body>
+</html>
